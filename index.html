@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tonal Map Trainer</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f766e">
+<link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#fafaf7;--fg:#1d2327;--mu:#6b7378;--card:#fff;--bd:#dfe3e0;--ac:#0f766e;--rt:#d97706;--ok:#15803d;--no:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#14181a;--fg:#e8ecea;--mu:#9aa4a0;--card:#1e2427;--bd:#333d40;--ac:#2dd4bf;--rt:#fbbf24;--ok:#4ade80;--no:#f87171}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;padding-bottom:84px}
+main{max-width:720px;margin:auto;padding:12px}h1{font-size:20px;margin:6px 0}h2{font-size:17px;margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+button,select,textarea{font:inherit;color:var(--fg)}
+button,select{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;min-height:44px}
+textarea{width:100%;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px}
+button.p{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight:600}
+button.on{outline:3px solid var(--ac)}button.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--card))}
+button.no{border-color:var(--no);background:color-mix(in srgb,var(--no) 18%,var(--card))}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.g button{padding:6px 2px;line-height:1.2}.mu{color:var(--mu);font-size:14px}.g6{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;font-size:13px;padding:0;border:0;border-radius:0;min-height:56px;background:none}nav button.on{color:var(--ac);font-weight:700;outline:0;border-top:3px solid var(--ac)}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px solid var(--bd);padding:4px 6px;text-align:left}
+.fb{padding:8px;border-radius:8px;margin:8px 0;border:1px solid var(--bd)}
+</style></head><body><main id="v"></main>
+<nav id="nv"></nav>
+<script>
+/* ===== THEORIE-ENGINE ===== */
+const SC=[0,2,4,5,7,9,11],RL=['1','b2','2','b3','3','4','#4','5','b6','6','b7','7'];
+const SH={maj:[0,4,7,11],D:[0,4,7,10],'-':[0,3,7,10],'-b5':[0,3,6,10]},SUF={maj:'maj7',D:'7','-':'m7','-b5':'m7b5'},QL={maj:'',D:'D','-':'-','-b5':'-b5'};
+const NS='C C# D D# E F F# G G# A A# B'.split(' '),NF='C Db D Eb E F Gb G Ab A Bb B'.split(' '),NC='C Db D Eb E F F# G Ab A Bb B'.split(' ');
+const kpc=n=>{let i=NS.indexOf(n);return i<0?NF.indexOf(n):i};
+const nm=(k,p)=>(k==0?NC:[7,2,9,4,11].includes(k)?NS:NF)[p%12];
+const lab=(r,q)=>RL[r]+QL[q];
+const DIA={0:'maj',2:'-',4:'-',5:'maj',7:'D',9:'-',11:'-b5'};
+function spell(r,q){const d=+RL[r].match(/\d/)[0];return SH[q].map((s,k)=>{const dk=(d-1+2*k)%7+1,df=((r+s-SC[dk-1]+18)%12)-6;return(df<0?'b'.repeat(-df):'#'.repeat(df))+dk})}
+function parse(s,key){const m=s.trim().match(/^([A-G])([#b♯♭]?)(.*?)(?:\/[A-G][#b]?)?$/);if(!m)return null;
+ let pc=({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[m[1]]+(/[#♯]/.test(m[2])?1:/[b♭]/.test(m[2])?-1:0);pc=(pc+12)%12;
+ const x=m[3],r=(pc-key+12)%12;let q;
+ if(/^(maj|M|Δ)/.test(x))q='maj';else if(/^(m7b5|m7♭5|ø|dim|°)/.test(x))q='-b5';else if(/^(m|min|-)/.test(x))q='-';
+ else if(/^(7|9|11|13|aug|\+)/.test(x))q='D';else q=(r==7||[2,4,9,11].includes(r))?'D':'maj';
+ return{r,q,f:lab(r,q),suf:x}}
+function patterns(it){const o=[];it.forEach((c,i)=>{const n=it[i+1],n2=it[i+2];
+ if(n&&c.q=='D'&&n.r==(c.r+5)%12)o.push(`Maat ${c.bar}: ${c.f} → ${n.f} (dominant een kwint boven het doel${DIA[c.r]=='D'&&c.r==7?'':'; voorbereiding in één beweging'})`);
+ if(n2&&(c.q=='-'||c.q=='-b5')&&n.q=='D'&&n.r==(c.r+5)%12&&n2.r==(n.r+5)%12)o.push(`Maat ${c.bar}: ${c.f} – ${n.f} – ${n2.f} (voorbereiding in twee bewegingen naar ${n2.f})`);
+ if(!DIA[c.r]||DIA[c.r]!=c.q)if(!(n&&c.q=='D'&&n.r==(c.r+5)%12))o.push(`Maat ${c.bar}: ${c.f} valt buiten de basisakkoorden (kleur/leen-akkoord)`)});return o}
+const midi=(k,r,q)=>{const b=48+(k+r)%12;return[b-12,...SH[q].map(i=>b+i)]};
+//--UI
+/* ===== KAART (SVG) ===== */
+function map(cols,paths){const W=62,H=22,L=38,T=36,w=L+cols.length*W,h=T+13*H+4,Y=p=>T+(12-p)*H+H/2,X=i=>L+i*W+W/2;
+ let a='',b='',ln='';
+ for(let p=0;p<13;p++){const sc=SC.includes(p%12);a+=`<line x1="${L}" x2="${w}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--bd)"/><text x="${L-8}" y="${Y(p)+4}" font-size="12" text-anchor="end" fill="${sc?'var(--fg)':'var(--mu)'}" font-weight="${sc?700:400}">${RL[p%12]}</text>`}
+ const rows=t=>t?[t]:[0,12],ts=cols.map(c=>SH[c.q].map(x=>(c.r+x)%12));
+ cols.forEach((c,i)=>{const sp=spell(c.r,c.q);
+  b+=`<text x="${X(i)}" y="14" font-size="14" font-weight="700" text-anchor="middle" fill="var(--fg)">${c.l}</text><text x="${X(i)}" y="29" font-size="11" text-anchor="middle" fill="var(--mu)">${c.n||''}</text>`;
+  for(let p=0;p<13;p++){const sc=SC.includes(p%12);b+=`<circle cx="${X(i)}" cy="${Y(p)}" r="${sc?3.5:2}" fill="${sc?'var(--fg)':'var(--mu)'}"/>`}
+  ts[i].forEach((t,j)=>rows(t).forEach(p=>b+=`<circle cx="${X(i)}" cy="${Y(p)}" r="10" fill="${j?'var(--ac)':'var(--rt)'}"/><text x="${X(i)}" y="${Y(p)+3.5}" font-size="10" font-weight="700" text-anchor="middle" fill="var(--bg)">${sp[j]}</text>`));
+  if(paths&&i)ts[i-1].forEach(t0=>{let best=null;rows(t0).forEach(ra=>ts[i].forEach(t1=>rows(t1).forEach(rb=>{if(!best||Math.abs(ra-rb)<Math.abs(best[0]-best[1]))best=[ra,rb]})));
+   ln+=`<line x1="${X(i-1)+10}" y1="${Y(best[0])}" x2="${X(i)-10}" y2="${Y(best[1])}" stroke="var(--ac)" stroke-width="${best[0]==best[1]?3:1.5}" opacity=".6"/>`})});
+ return`<div style="overflow-x:auto"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Tonale kaart">${a}${ln}${b}</svg></div>`}
+/* ===== AUDIO ===== */
+let AC;function play(ns,t0=0,d=1.1){AC=AC||new(window.AudioContext||window.webkitAudioContext)();ns.forEach(m=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+t0;o.type='triangle';o.frequency.value=440*2**((m-69)/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.05)})}
+/* ===== DATA ===== */
+// [titel, categorie, toonsoort, akkoorden per maat gescheiden door |]  (vereenvoudigde, veelgespeelde versies: voeg hier eigen nummers toe)
+const SONGS=[
+['Autumn Leaves','jazz','Bb','Cm7|F7|Bbmaj7|Ebmaj7|Am7b5|D7|Gm7|Gm7'],
+['All of Me','jazz','C','Cmaj7|Cmaj7|E7|E7|A7|A7|Dm7|Dm7|E7|E7|Am7|Am7|D7|D7|Dm7|G7'],
+['Fly Me to the Moon','jazz','C','Am7|Dm7|G7|Cmaj7|Fmaj7|Bm7b5|E7|Am7'],
+['Take the A Train','jazz','C','C6|C6|D7|D7|Dm7|G7|C6|Dm7 G7'],
+['Rhythm changes (A-deel)','jazz','Bb','Bbmaj7 G7|Cm7 F7|Dm7 G7|Cm7 F7|Fm7 Bb7|Ebmaj7 Ebm7|Bbmaj7 G7|Cm7 F7'],
+['Bluesschema (basis)','blues','F','F7|F7|F7|F7|Bb7|Bb7|F7|F7|C7|Bb7|F7|F7'],
+['Jazzblues','blues','F','F7|Bb7|F7|F7|Bb7|Bb7|F7|D7|Gm7|C7|F7 D7|Gm7 C7'],
+['Let It Be (couplet)','pop','C','C G|Am F|C G|F C'],
+['Stand By Me','pop','C','C|Am|F|G'],
+['Canon (Pachelbel)','pop','D','D|A|Bm|F#m|G|D|G|A'],
+['Hallelujah (couplet)','pop','C','C|Am|C|Am|F|G|C|G'],
+['Zombie','pop','G','Em|C|G|D'],
+['Hey Jude (couplet)','pop','F','F|C|C7|F|Bb|F|C7|F'],
+['Knockin\' on Heaven\'s Door','pop','G','G|D|Am7|G|D|C'],
+['Sweet Home Alabama','pop','D','D|C|G'],
+['Creep','pop','G','G|B|C|Cm'],
+['Hotel California','pop','D','Bm|F#|A|E|G|D|Em|F#'],
+['Someone Like You','pop','A','A|E|F#m|D'],
+['Don\'t Stop Believin\'','pop','E','E|B|C#m|A'],
+['With or Without You','pop','D','D|A|Bm|G'],
+['Despacito (couplet)','pop','D','Bm|G|D|A'],
+['La Bamba','pop','C','C|F|G'],
+['Twist and Shout','pop','D','D|G|A'],
+['Wonderful Tonight','pop','G','G|D|C|D'],
+['House of the Rising Sun','pop','C','Am|C|D|F|Am|C|E|E'],
+['All Along the Watchtower','pop','C','Am|G|F|G'],
+['Jolene (couplet)','pop','C','Am|C|G|Am'],
+['Happy Birthday','pop','C','C|G7|G7|C|C7|F|C G7|C'],
+['Cirkel van kwinten','oefening','C','Cmaj7|Fmaj7|Bm7b5|E7|Am7|Dm7|G7|Cmaj7'],
+['2-5-1 majeur','oefening','C','Dm7|G7|Cmaj7|Cmaj7'],
+['2-5-1 mineur','oefening','C','Bm7b5|E7|Am7|Am7'],
+['2-5-1 naar de 4','oefening','C','Gm7|C7|Fmaj7|Fmaj7']];
+const PQ=[[0,'maj'],[2,'-'],[4,'-'],[5,'maj'],[7,'D'],[9,'-'],[11,'-b5'],[4,'D'],[9,'D'],[2,'D'],[0,'D'],[11,'D'],[5,'D'],[5,'-'],[10,'D'],[6,'-b5'],[7,'-']];
+const LV=[7,12,17],PAL=['1','2-','3-','4','5D','6-','7-b5','3D','6D','2D','1D','7D','4D','4-','b7D','#4-b5','5-','b7','b6','b3'];
+let ST={n:0,o:0,by:{}};try{ST=JSON.parse(localStorage.getItem('tmt'))||ST}catch(e){}
+const stat=(f,ok)=>{ST.n++;ST.o+=ok;const s=ST.by[f]=ST.by[f]||[0,0];s[0]++;s[1]+=ok;try{localStorage.setItem('tmt',JSON.stringify(ST))}catch(e){}};
+const rnd=a=>a[Math.floor(Math.random()*a.length)],shuf=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+const kopt=(sel)=>NC.map((n,i)=>`<option value="${i}"${i==sel?' selected':''}>${n}</option>`).join('');
+/* ===== STATE ===== */
+const S={tab:'learn',lf:7,lk:0,mode:'m1',lvl:1,q:null,done:0,ok:0,sel:new Set(),sc:[0,0],si:0,A:null,ck:0,cs:'Dm7 G7 | Cmaj7 A7 | Dm7 G7 | Cmaj7',PL:null,cust:null,gm:'g1',G:null,gd:0,nm:'',code:'',dr:null,dl:{s:0,k:0},link:''};
+function nextQ(){const k=Math.floor(Math.random()*12),pl=PQ.slice(0,LV[S.lvl-1]),[r,q]=rnd(pl),sym=nm(k,k+r)+SUF[q];
+ const op=shuf([[r,q],...shuf(pl.filter(p=>p[0]!=r||p[1]!=q)).slice(0,3)]).map(([a,b])=>nm(k,k+a)+SUF[b]);
+ S.q={k,r,q,sym,op};S.done=0;S.sel=new Set()}
+function loadSong(i,k){const s=SONGS[i],k0=kpc(s[2]);k=k??k0;const it=[];s[3].split('|').forEach((b,bi)=>b.trim().split(/\s+/).forEach(t=>{const c=parse(t,k0);it.push({...c,bar:bi+1,d:nm(k,k+c.r)+c.suf})}));
+ S.A={i,k,it,ans:[],sel:0};S.ck=0}
+/* ===== GEHOORTRAINING ===== */
+const cad=k=>[[0,'maj'],[5,'maj'],[7,'D'],[0,'maj']].forEach(([r,q],i)=>play(midi(k,r,q),i*.9,.85));
+function nextG(){const k=Math.floor(Math.random()*12),pl=PQ.slice(0,LV[S.lvl-1]);
+ if(S.gm=='g1')S.G={k,r:rnd(S.lvl==1?SC:[0,1,2,3,4,5,6,7,8,9,10,11])};
+ if(S.gm=='g2'){const[r,q]=rnd(pl);S.G={k,r,q}}
+ if(S.gm=='g3')S.G={k,seq:[0,1,2,3].map(()=>rnd(pl)),ans:[],sel:0};
+ S.gd=0}
+function gplay(only){const G=S.G;if(!G)return;const t=only?0:3.9;if(!only)cad(G.k);
+ if(S.gm=='g1')play([60+(G.k+G.r)%12],t,1.6);if(S.gm=='g2')play(midi(G.k,G.r,G.q),t,1.6);
+ if(S.gm=='g3')G.seq.forEach(([r,q],i)=>play(midi(G.k,r,q),t+i*1.2,1.1))}
+/* ===== VIEWS ===== */
+const pal=(lv,a)=>`<div class="g">${PAL.slice(0,lv).map(l=>`<button data-a="${a}" data-v="${l}">${l}</button>`).join('')}</div>`;
+const chip=(c)=>`<span style="display:inline-block;text-align:center;margin:2px 6px 2px 0"><span class="mu">${c.d||''}</span><br><b>${c.f}</b></span>`;
+function result(it,k){S.PL={k,it};return`<div class="card"><h2>Analyse</h2><div>${it.map(chip).join('')}</div>
+<div class="row"><button class="p" data-a="pp">▶ Speel schema</button></div>
+${map(it.map(c=>({l:c.f,r:c.r,q:c.q,n:c.d})),1)}
+<p class="mu">Rood/oranje = grondtoon, groen = overige akkoordtonen, lijnen = melodiepaden tussen akkoorden. Rij “#4” = b5.</p>
+<h2>Patronen</h2><ul>${patterns(it).map(p=>`<li>${p}</li>`).join('')||'<li>Alleen basisakkoorden.</li>'}</ul></div>`}
+const V={
+learn(){const[r,q]=PQ[S.lf],k=S.lk;return`<h1>Leren: de tonale kaart</h1>
+<div class="card"><h2>1 · De kaart</h2><p>Elke toonsoort heeft 7 noten (1–7) en 5 “stippen” ertussen. Je denkt niet in notennamen maar in <b>posities ten opzichte van de 1</b>. Zo is een nummer in elke toonsoort dezelfde kaart.</p></div>
+<div class="card"><h2>2 · Akkoorden bouwen</h2><p>Begin op de grondtoon en spring steeds 2 noten van de toonladder omhoog: grondtoon, 3, 5, 7.</p>
+<table>${PQ.slice(0,7).map(([a,b])=>`<tr><td><b>${lab(a,b)}</b></td><td>${spell(a,b).join(' – ')}</td></tr>`).join('')}</table></div>
+<div class="card"><h2>3 · Vier akkoordvormen</h2><table><tr><td>majeur</td><td>1 3 5 7</td></tr><tr><td>dominant (D)</td><td>1 3 5 b7</td></tr><tr><td>mineur (-)</td><td>1 b3 5 b7</td></tr><tr><td>mineur b5 (-b5)</td><td>1 b3 b5 b7</td></tr></table></div>
+<div class="card"><h2>4 · Voorbereiden</h2><p>Een dominant akkoord een kwint boven een doel-akkoord trekt het oor ernaartoe.</p>
+<table><tr><th>Doel</th><th>1 beweging</th><th>2 bewegingen</th></tr><tr><td>1</td><td>5D</td><td>2- · 5D</td></tr><tr><td>4</td><td>1D</td><td>5- · 1D</td></tr><tr><td>5D</td><td>2D</td><td>2- · 2D…</td></tr><tr><td>6-</td><td>3D</td><td>7-b5 · 3D</td></tr><tr><td>2-</td><td>6D</td><td>6- · 6D</td></tr><tr><td>3-</td><td>7D</td><td>#4-b5 · 7D</td></tr></table></div>
+<div class="card"><h2>5 · Stappenplan analyse</h2><ol><li>Kies de toonsoort (tonaal centrum = 1).</li><li>Vertaal elk akkoord naar zijn nummer (bv. Dm7 in C = 2-).</li><li>Teken de kaart en omcirkel de akkoordtonen.</li><li>Zoek paden en patronen (voorbereidingen, 2-5-1).</li><li>Beschrijf het verhaal: waar spant en ontspant het?</li></ol></div>
+<div class="card"><h2>Akkoordenlab</h2><div class="row"><select data-c="lf">${PQ.map(([a,b],i)=>`<option value="${i}"${i==S.lf?' selected':''}>${lab(a,b)}</option>`).join('')}</select><select data-c="lk">${kopt(k)}</select>
+<button class="p" data-a="pc" data-v="${k},${r},${q}">▶ ${nm(k,k+r)+SUF[q]}</button></div>${map([{l:lab(r,q),r,q,n:nm(k,k+r)+SUF[q]}])}</div>`},
+prac(){if(!S.q)nextQ();const q=S.q,pl=LV[S.lvl-1],f=lab(q.r,q.q);let h=`<h1>Oefenen</h1><div class="card"><div class="row"><select data-c="mode"><option value="m1"${S.mode=='m1'?' selected':''}>Akkoord → functie</option><option value="m2"${S.mode=='m2'?' selected':''}>Functie → akkoord</option><option value="m3"${S.mode=='m3'?' selected':''}>Tik de akkoordtonen</option></select>
+<select data-c="lvl"><option value="1"${S.lvl==1?' selected':''}>Niveau 1: 7 basisakkoorden</option><option value="2"${S.lvl==2?' selected':''}>Niveau 2: + secundaire dominanten</option><option value="3"${S.lvl==3?' selected':''}>Niveau 3: + extra kleuren</option></select></div><p class="mu">Score: ${S.sc[0]}/${S.sc[1]}</p>`;
+ if(S.mode=='m1'){h+=`<p>Toonsoort <b>${nm(q.k,q.k)}</b>: welke functie heeft <b>${q.sym}</b>?</p>`+(S.done?'':pal(pl,'ans'))}
+ if(S.mode=='m2'){h+=`<p>Toonsoort <b>${nm(q.k,q.k)}</b>: welk akkoord is <b>${f}</b>?</p><div class="g">${q.op.map(o=>`<button data-a="ans" data-v="${o}"${S.done&&o==q.sym?' class="ok"':''}>${o}</button>`).join('')}</div>`}
+ if(S.mode=='m3'){h+=`<p>Tik de 4 akkoordtonen van <b>${f}</b> (posities t.o.v. de 1).</p><div class="g6">${RL.map((l,i)=>`<button data-a="tg" data-v="${i}"${S.sel.has(i)?' class="on"':''}>${l}</button>`).join('')}</div>`+(S.done?'':`<div class="row"><button class="p" data-a="ck3">Controleer</button></div>`)}
+ if(S.done)h+=`<div class="fb" style="border-color:var(--${S.ok?'ok':'no'})"><b>${S.ok?'Goed!':'Niet helemaal.'}</b> ${f} = ${spell(q.r,q.q).join(' – ')} (${q.sym} in ${nm(q.k,q.k)}).</div>${map([{l:f,r:q.r,q:q.q,n:q.sym}])}<div class="row"><button data-a="pc" data-v="${q.k},${q.r},${q.q}">▶ Beluister</button><button class="p" data-a="nx">Volgende</button></div>`;
+ return h+'</div>'},
+ana(){if(!S.A)loadSong(S.si);const A=S.A,s=SONGS[A.i];let h=`<h1>Analyse-lab</h1><div class="card"><select data-c="song" style="width:100%">${SONGS.map((x,i)=>`<option value="${i}"${i==A.i?' selected':''}>${x[0]} (${x[1]})</option>`).join('')}</select>
+<div class="row"><span>Toonsoort: <b>${nm(A.k,A.k)}</b></span><button data-a="tr">🎲 Andere toonsoort</button></div>
+<p class="mu">Tik een akkoord en kies zijn functie. Kleur de hele schema’s in en controleer.</p><div class="g">${A.it.map((c,i)=>`<button data-a="pick" data-v="${i}" class="${A.sel==i&&!S.ck?'on':''} ${S.ck?(A.ans[i]==c.f?'ok':'no'):''}"><span class="mu">m${c.bar}</span><br><b>${c.d}</b><br>${A.ans[i]||'?'}${S.ck&&A.ans[i]!=c.f?' → '+c.f:''}</button>`).join('')}</div>`;
+ if(!S.ck)h+=`<h2>Functie van <b>${A.it[A.sel].d}</b></h2>${pal(20,'set')}<div class="row"><button class="p" data-a="chk">Controleer</button><button data-a="rev">Toon antwoorden</button></div>`;
+ h+='</div>';if(S.ck)h+=`<div class="fb">Score: <b>${A.it.filter((c,i)=>A.ans[i]==c.f).length}/${A.it.length}</b></div>`+result(A.it,A.k);
+ h+=`<div class="card"><h2>Eigen akkoordenschema</h2><div class="row"><span>Toonsoort</span><select data-c="cks">${kopt(S.ckey||0)}</select></div><textarea id="cs" rows="3" placeholder="Dm7 G7 | Cmaj7 A7 | …">${S.cs}</textarea><div class="row"><button class="p" data-a="cust">Analyseer</button></div></div>`;
+ if(S.cust)h+=result(S.cust.it,S.cust.k);return h},
+hear(){if(!S.G)nextG();const G=S.G,pl=LV[S.lvl-1],o=(v,t)=>`<option value="${v}"${S.gm==v?' selected':''}>${t}</option>`;
+ let h=`<h1>Gehoortraining</h1><div class="card"><div class="row"><select data-c="gmode">${o('g1','Herken de noot (1–7)')}${o('g2','Herken het akkoord')}${o('g3','Herken 4 akkoorden')}</select>
+<select data-c="lvl"><option value="1"${S.lvl==1?' selected':''}>Niveau 1</option><option value="2"${S.lvl==2?' selected':''}>Niveau 2</option><option value="3"${S.lvl==3?' selected':''}>Niveau 3</option></select></div>
+<div class="row"><button class="p" data-a="gp">▶ Speel opnieuw (met toonsoort)</button><button data-a="gp1">▶ Alleen de vraag</button></div>
+<p class="mu">Je hoort eerst vier akkoorden (1 – 4 – 5D – 1) die de toonsoort vastleggen, daarna de vraag. Zing de nummers mee voor je antwoordt.</p>`;
+ if(S.gm=='g1')h+=`<p>Welke positie op de kaart is dit?</p><div class="g">${(S.lvl==1?SC:RL.map((x,i)=>i)).map(i=>`<button data-a="gans" data-v="${i}"${S.gd&&i==G.r?' class="ok"':''}>${RL[i]}</button>`).join('')}</div>`;
+ if(S.gm=='g2')h+=`<p>Welk akkoord hoor je?</p>`+(S.gd?'':pal(pl,'gans'));
+ if(S.gm=='g3'){h+=`<p>Welke functies hoor je? Tik een vak en kies.</p><div class="g">${G.seq.map(([r,q],i)=>`<button data-a="gpick" data-v="${i}" class="${G.sel==i&&!S.gd?'on':''} ${S.gd?(G.ans[i]==lab(r,q)?'ok':'no'):''}">${G.ans[i]||'?'}${S.gd&&G.ans[i]!=lab(r,q)?'<br>→ '+lab(r,q):''}</button>`).join('')}</div>`+(S.gd?'':pal(pl,'gset')+`<div class="row"><button class="p" data-a="gchk">Controleer</button></div>`)}
+ if(S.gd){const cs=S.gm=='g1'?[{l:RL[G.r],r:G.r,q:'maj'}]:S.gm=='g2'?[{l:lab(G.r,G.q),r:G.r,q:G.q}]:G.seq.map(([r,q])=>({l:lab(r,q),r,q}));
+  h+=`<div class="fb" style="border-color:var(--${S.ok?'ok':'no'})"><b>${S.ok?'Goed!':'Nog niet helemaal.'}</b> Toonsoort was ${nm(G.k,G.k)}.</div>${S.gm=='g1'?'<p>Positie <b>'+RL[G.r]+'</b>.</p>':map(cs,S.gm=='g3')}<div class="row"><button class="p" data-a="gnx">Volgende</button></div>`}
+ return h+'</div>'},
+prog(){const w=Object.entries(ST.by).filter(e=>e[1][0]>=2).sort((a,b)=>a[1][1]/a[1][0]-b[1][1]/b[1][0]).slice(0,6);let nmv=S.nm;try{nmv=nmv||localStorage.getItem('tmtname')||''}catch(e){}
+ const D=S.dr;return`<h1>Voortgang</h1><div class="card"><p><b>${ST.n}</b> antwoorden · <b>${ST.n?Math.round(100*ST.o/ST.n):0}%</b> goed</p><h2>Moeilijkste functies</h2><table>${w.map(([f,s])=>`<tr><td><b>${f}</b></td><td>${Math.round(100*s[1]/s[0])}% (${s[0]}×)</td></tr>`).join('')||'<tr><td>Nog te weinig data.</td></tr>'}</table>
+<div class="row"><button data-a="rs">Wis voortgang</button></div></div>
+<div class="card"><h2>Resultaat delen met je docent</h2><div class="row"><input id="nm" placeholder="Je naam" value="${nmv}" style="flex:1;min-height:44px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><button class="p" data-a="share">Maak code</button></div>
+${S.code?`<textarea readonly rows="3">${S.code}</textarea><div class="row"><button data-a="copy" data-v="code">Kopieer</button></div><p class="mu">Plak deze code in Teams of mail hem naar je docent.</p>`:''}</div>
+<div class="card"><h2>🎓 Voor docenten</h2><p class="mu">Plak de codes van leerlingen (één per regel) om de klas te zien. Alles gebeurt in je browser; er wordt niets verstuurd.</p><textarea id="dc" rows="4" placeholder="TMT1:…"></textarea><div class="row"><button class="p" data-a="dproc">Verwerk</button></div>
+${D?`<table><tr><th>Leerling</th><th>Antw.</th><th>% goed</th></tr>${D.rows.map(r=>`<tr><td>${r.u||'?'}</td><td>${r.n}</td><td>${r.n?Math.round(100*r.o/r.n):0}%</td></tr>`).join('')}</table><h2>Klas: moeilijkste functies</h2><table>${D.weak.map(([f,s])=>`<tr><td><b>${f}</b></td><td>${Math.round(100*s[1]/s[0])}% (${s[0]}×)</td></tr>`).join('')}</table>`:''}
+<h2>Opdracht-link maken</h2><div class="row"><select data-c="dls" style="max-width:100%">${SONGS.map((x,i)=>`<option value="${i}"${i==S.dl.s?' selected':''}>${x[0]}</option>`).join('')}</select><select data-c="dlk">${kopt(S.dl.k)}</select><button class="p" data-a="dlink">Maak link</button></div>
+${S.link?`<textarea readonly rows="2">${S.link}</textarea><div class="row"><button data-a="copy" data-v="link">Kopieer</button></div><p class="mu">Leerlingen openen direct dit nummer in deze toonsoort in het Analyse-lab.</p>`:''}</div>
+<p class="mu">Gebaseerd op de methode van David Reed, <i>Improvise for Real</i> (ImproviseForReal.com). Onafhankelijke oefen-app, niet onderdeel van het boek. Voortgang blijft lokaal op dit toestel.</p>`}};
+/* ===== ACTIES ===== */
+const act={tab(v){S.tab=v;go()},lf(v){S.lf=+v;go()},lk(v){S.lk=+v;go()},pc(v){const[a,b,c]=v.split(',');play(midi(+a,+b,c))},
+ mode(v){S.mode=v;nextQ();go()},lvl(v){S.lvl=+v;nextQ();nextG();go()},nx(){nextQ();go()},
+ ans(v){if(S.done)return;const q=S.q,f=lab(q.r,q.q),ok=S.mode=='m1'?v==f:v==q.sym;S.done=1;S.ok=ok;S.sc[0]+=ok;S.sc[1]++;stat(f,ok?1:0);go()},
+ tg(v){if(S.done)return;v=+v;S.sel.has(v)?S.sel.delete(v):S.sel.add(v);go()},
+ ck3(){const q=S.q,t=new Set(SH[q.q].map(x=>(q.r+x)%12)),ok=t.size==S.sel.size&&[...t].every(x=>S.sel.has(x));S.done=1;S.ok=ok;S.sc[0]+=ok;S.sc[1]++;stat(lab(q.r,q.q),ok?1:0);go()},
+ song(v){S.si=+v;loadSong(S.si);go()},tr(){loadSong(S.A.i,Math.floor(Math.random()*12));go()},
+ pick(v){S.A.sel=+v;go()},set(v){const A=S.A;if(S.ck)return;A.ans[A.sel]=v;if(A.sel<A.it.length-1)A.sel++;go()},
+ chk(){const A=S.A;A.it.forEach((c,i)=>stat(c.f,A.ans[i]==c.f?1:0));S.ck=1;go()},rev(){const A=S.A;A.ans=A.it.map(c=>c.f);S.ck=1;go()},
+ cks(v){S.ckey=+v},
+ cust(){S.cs=document.getElementById('cs').value;const k=S.ckey||0,it=[];S.cs.split('|').forEach((b,bi)=>b.trim().split(/\s+/).filter(Boolean).forEach(t=>{const c=parse(t,k);if(c)it.push({...c,bar:bi+1,d:t})}));S.cust={k,it};go()},
+ pp(){const{k,it}=S.PL;it.forEach((c,i)=>play(midi(k,c.r,c.q),i*1.2,1.1))},gmode(v){S.gm=v;nextG();go();gplay()},gnx(){nextG();go();gplay()},gp(){gplay()},gp1(){gplay(1)},
+ gans(v){if(S.gd)return;const G=S.G;let f,ok;if(S.gm=='g1'){ok=+v==G.r;f='noot '+RL[G.r]}else{f=lab(G.r,G.q);ok=v==f}S.gd=1;S.ok=ok;S.sc[0]+=ok;S.sc[1]++;stat(f,ok?1:0);go()},
+ gpick(v){S.G.sel=+v;go()},gset(v){const G=S.G;if(S.gd)return;G.ans[G.sel]=v;if(G.sel<3)G.sel++;go()},
+ gchk(){const G=S.G;let n=0;G.seq.forEach(([r,q],i)=>{const ok=G.ans[i]==lab(r,q);n+=ok;stat(lab(r,q),ok?1:0)});S.gd=1;S.ok=n==4;go()},
+ share(){S.nm=document.getElementById('nm').value;try{localStorage.setItem('tmtname',S.nm)}catch(e){}S.code='TMT1:'+btoa(unescape(encodeURIComponent(JSON.stringify({u:S.nm,n:ST.n,o:ST.o,by:ST.by}))));go()},
+ copy(v){try{navigator.clipboard.writeText(S[v])}catch(e){}},
+ dproc(){const rows=[],by={};document.getElementById('dc').value.split(/\s+/).forEach(l=>{if(l.indexOf('TMT1:')!=0)return;try{const d=JSON.parse(decodeURIComponent(escape(atob(l.slice(5)))));rows.push(d);Object.entries(d.by||{}).forEach(([f,x])=>{const t=by[f]=by[f]||[0,0];t[0]+=x[0];t[1]+=x[1]})}catch(e){}});
+  S.dr={rows,weak:Object.entries(by).filter(e=>e[1][0]>=3).sort((a,b)=>a[1][1]/a[1][0]-b[1][1]/b[1][0]).slice(0,8)};go()},
+ dls(v){S.dl.s=+v},dlk(v){S.dl.k=+v},dlink(){S.link=location.href.split('#')[0]+'#s='+S.dl.s+'&k='+S.dl.k;go()},
+ rs(){ST={n:0,o:0,by:{}};try{localStorage.removeItem('tmt')}catch(e){}go()}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](b.dataset.v)});
+document.addEventListener('change',e=>{const b=e.target.closest('[data-c]');if(b){if(b.dataset.c=='cks')S.cs=document.getElementById('cs').value;act[b.dataset.c](b.value)}});
+function go(){const y=scrollY;document.getElementById('v').innerHTML=V[S.tab]();document.getElementById('nv').innerHTML=[['learn','📖 Leer'],['prac','🎯 Oefen'],['hear','👂 Gehoor'],['ana','🎼 Analyse'],['prog','📈 Score']].map(([t,l])=>`<button data-a="tab" data-v="${t}" class="${S.tab==t?'on':''}">${l}</button>`).join('');scrollTo(0,S.tab==S._t?y:0);S._t=S.tab}
+const H=new URLSearchParams(location.hash.slice(1));if(H.has('s')&&SONGS[+H.get('s')]){S.si=+H.get('s');loadSong(S.si,H.has('k')?+H.get('k'):undefined);S.tab='ana'}
+go();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(/Teams/i.test(navigator.userAgent)||window.parent!==window){const s=document.createElement('script');s.src='https://res.cdn.office.net/teams-js/2.22.0/js/MicrosoftTeams.min.js';s.onload=()=>{try{microsoftTeams.app.initialize().then(()=>microsoftTeams.app.notifySuccess())}catch(e){}};document.head.appendChild(s)}
+</script></body></html>
