@@ -52,7 +52,7 @@ function imp(text){
  const L=links(text);let n=0,bad=0,first=-1;const sv=saved();
  L.forEach(u=>songs(u).forEach(s=>{const b=bars(s.music||'');
   if(!b.length){bad++;return}
-  const e=[s.title,s.style||'iReal',keyName(s.key),b.map(x=>x.join(' ')).join('|')];
+  const e=[s.title,s.style||'iReal',keyName(s.key),b.map(x=>x.join(' ')).join('|'),(s.key||'C').trim().replace(/-$/,'m')];
   SONGS.push(e);sv.push(e);n++;if(first<0)first=SONGS.length-1}));
  store(sv);
  if(first>=0){S.si=first;loadSong(first);S.ck=0}
@@ -68,8 +68,16 @@ const card=()=>{const n=SONGS.length-BASE;return`<div class="card" id="irz"><h2>
 <textarea id="irt" rows="2" placeholder="irealb://…">${S.irt||''}</textarea>
 <div class="row"><button class="p" data-a="iri">Importeer link</button>${n?`<button data-a="irx">Wis geïmporteerde nummers (${n})</button>`:''}</div>
 ${S.irm?`<p class="mu">${S.irm}</p>`:''}</div>`};
+/* toonsoort zoals in iReal Pro tonen en akkoordnamen ongewijzigd laten */
+const LS0=loadSong;
+loadSong=function(i,k){LS0(i,k);const s=SONGS[i];
+ if(s[4]&&S.A.k===kpc(s[2])){const t=s[3].split('|').flatMap(b=>b.trim().split(/\s+/));S.A.it.forEach((c,j)=>{if(t[j])c.d=t[j]})}};
+const keyLabel=A=>{const s=SONGS[A.i];if(!s[4])return null;
+ return A.k===kpc(s[2])?s[4]:/m$/.test(s[4])?nm(A.k,A.k+9)+'m':nm(A.k,A.k)};
 const A0=V.ana;
-V.ana=()=>A0().replace('<div class="card"><h2>Eigen akkoordenschema',()=>card()+'<div class="card"><h2>Eigen akkoordenschema');
+V.ana=()=>{let h=A0();const l=keyLabel(S.A);
+ if(l)h=h.replace(/Toonsoort: <b>[^<]*<\/b>/,()=>`Toonsoort: <b>${l}</b>`+(/m$/.test(l)?` <span class="mu">(functies tellen vanaf ${nm(S.A.k,S.A.k)}, de relatieve majeur)</span>`:''));
+ return h.replace('<div class="card"><h2>Eigen akkoordenschema',()=>card()+'<div class="card"><h2>Eigen akkoordenschema')};
 
 act.irf=()=>document.getElementById('irf').click();
 act.iri=()=>{const t=document.getElementById('irt').value;S.irt='';imp(t)};
