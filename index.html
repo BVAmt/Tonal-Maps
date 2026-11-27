@@ -200,4 +200,6 @@ const H=new URLSearchParams(location.hash.slice(1));if(H.has('s')&&SONGS[+H.get(
 go();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(/Teams/i.test(navigator.userAgent)||window.parent!==window){const s=document.createElement('script');s.src='https://res.cdn.office.net/teams-js/2.22.0/js/MicrosoftTeams.min.js';s.onload=()=>{try{microsoftTeams.app.initialize().then(()=>microsoftTeams.app.notifySuccess())}catch(e){}};document.head.appendChild(s)}
-</script></body></html>
+</script>
+<script src="ireal-import.js"></script>
+</body></html>
