@@ -30,6 +30,7 @@ function bars(raw){
    else if(t=='p'){if(last)c.push(last)}
    else if(t[0]=='n'){}
    else{const ch=norm(t);if(ch){c.push(ch);last=ch}}});
+  c=c.filter((x,j)=>j==0||x!=c[j-1]);
   if(c.length){out.push(c);prev=c}});
  return out}
 
@@ -38,10 +39,14 @@ const links=t=>t.replace(/&amp;/g,'&').match(/irealb(?:ook)?:\/\/[^\s"'<>]+/gi)|
 function songs(url){let u=url;try{u=decodeURIComponent(url)}catch(e){}
  u=u.replace(/^irealb(?:ook)?:\/\//i,'');const res=[];
  u.split('===').forEach(sg=>{const p=sg.split('=');if(p.length<5)return;
-  const sc=p.find(x=>x.startsWith(PFX));let m;
-  if(sc)m=unscr(sc.slice(10)).replace(/XyQ/g,'   ').replace(/Kcl/g,'| x').replace(/LZ/g,' |');
+  const ix=p.findIndex(x=>x.startsWith(PFX));let m,ky,st;
+  if(ix>=0)m=unscr(p[ix].slice(10)).replace(/XyQ/g,'   ').replace(/Kcl/g,'| x').replace(/LZ/g,' |');
   else m=p.slice(4).sort((a,b)=>b.length-a.length)[0];
-  res.push({title:p[0].trim()||'Zonder titel',style:(p[2]||'').trim(),key:p[3],music:m})});
+  const end=ix>=0?ix:p.length;
+  ky=p[ix>=2?ix-2:3];
+  if(!/^[A-G][#b]?-?$/.test((ky||'').trim()))ky=p.slice(1,end).reverse().find(x=>/^[A-G][#b]?-?$/.test(x.trim()));
+  st=ix>=3?p[ix-3]:p[2];
+  res.push({title:p[0].trim()||'Zonder titel',style:(st||'').trim(),key:ky,music:m})});
  return res}
 
 /* --- opslaan (alleen op dit toestel) --- */
