@@ -1,0 +1,8 @@
+{"$schema":"https://developer.microsoft.com/json-schemas/teams/v1.17/MicrosoftTeams.schema.json","manifestVersion":"1.17","version":"1.0.0",
+"id":"VERVANG-DOOR-EEN-NIEUWE-GUID",
+"developer":{"name":"Jouw school","websiteUrl":"https://GEBRUIKER.github.io/REPO/","privacyUrl":"https://GEBRUIKER.github.io/REPO/","termsOfUseUrl":"https://GEBRUIKER.github.io/REPO/"},
+"name":{"short":"Tonal Map Trainer","full":"Tonal Map Trainer – akkoordanalyse"},
+"description":{"short":"Oefen akkoordanalyse met tonale kaarten","full":"Oefen met tonale kaarten: analyseer jazz standards en popsongs, train akkoordfuncties en bekijk melodiepaden."},
+"icons":{"outline":"outline.png","color":"color.png"},"accentColor":"#0F766E",
+"staticTabs":[{"entityId":"trainer","name":"Trainer","contentUrl":"https://GEBRUIKER.github.io/REPO/","websiteUrl":"https://GEBRUIKER.github.io/REPO/","scopes":["personal"]}],
+"validDomains":["GEBRUIKER.github.io"]}

@@ -58,8 +58,32 @@ function map(cols,paths){const W=62,H=22,L=38,T=36,w=L+cols.length*W,h=T+13*H+4,
   if(paths&&i)ts[i-1].forEach(t0=>{let best=null;rows(t0).forEach(ra=>ts[i].forEach(t1=>rows(t1).forEach(rb=>{if(!best||Math.abs(ra-rb)<Math.abs(best[0]-best[1]))best=[ra,rb]})));
    ln+=`<line x1="${X(i-1)+10}" y1="${Y(best[0])}" x2="${X(i)-10}" y2="${Y(best[1])}" stroke="var(--ac)" stroke-width="${best[0]==best[1]?3:1.5}" opacity=".6"/>`})});
  return`<div style="overflow-x:auto"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Tonale kaart">${a}${ln}${b}</svg></div>`}
-/* ===== AUDIO ===== */
-let AC;function play(ns,t0=0,d=1.1){AC=AC||new(window.AudioContext||window.webkitAudioContext)();ns.forEach(m=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+t0;o.type='triangle';o.frequency.value=440*2**((m-69)/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.05)})}
+/* ===== AUDIO: gesynthetiseerde piano (additief + hamer + 2 snaren) en gitaar (Karplus-Strong) + galm ===== */
+let AC,MS,REV,INS='piano';try{INS=localStorage.getItem('tmtins')||'piano'}catch(e){}
+const BUF={};
+function actx(){if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();MS=AC.createGain();MS.gain.value=.9;MS.connect(AC.destination);
+ const n=AC.sampleRate*1.5|0,ir=AC.createBuffer(2,n,AC.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3.5)}
+ REV=AC.createConvolver();REV.buffer=ir;const w=AC.createGain();w.gain.value=.2;REV.connect(w);w.connect(AC.destination)}
+ if(AC.state=='suspended')AC.resume();return AC}
+function noteBuf(m,ins){const key=ins+m;if(BUF[key])return BUF[key];const sr=AC.sampleRate,f=440*2**((m-69)/12),dur=ins=='gitaar'?3:3,n=dur*sr|0,b=AC.createBuffer(1,n,sr),d=b.getChannelData(0);
+ if(ins=='gitaar'){const T=Math.min(5.5,4.4*Math.pow(110/f,.25)),dec=Math.exp(-6.9/(T*f)),L=sr/f+.5,N=Math.floor(L),fr=L-N,c=(1-fr)/(1+fr),ln=new Float32Array(N);
+  let p=0;for(let i=0;i<N;i++){const x=Math.random()*2-1;ln[i]=.6*x+.4*p;p=x}          // geplukte snaar: licht gefilterde ruis
+  const sh=Math.max(1,Math.round(N*.16)),t2=new Float32Array(ln);for(let i=0;i<N;i++)ln[i]=t2[i]-.6*t2[(i+sh)%N]; // aanslagpositie
+  let x1=0,ap=0;for(let i=0;i<n;i++){const j=i%N,cur=ln[j];d[i]=cur;const lp=(cur+ln[(j+1)%N])*.5*dec,y=c*lp+x1-c*ap;x1=lp;ap=y;ln[j]=y}
+  for(let i=0;i<n;i++){const t=i/sr;d[i]=d[i]*(1-Math.exp(-t*900))+0}                 // zachte aanslag
+ }else{const B=.00015*(1+Math.pow((m-60)/28,2)),P=[];
+  for(let h=1;h<=14&&f*h<9000;h++){const fr=f*h*Math.sqrt(1+B*h*h),a=(1/Math.pow(h,1.05))*(.3+.7*Math.abs(Math.sin(Math.PI*h/7.3)))*(1+.25*Math.sin(h*2.3)),tau=(2.6*Math.pow(220/f,.4)+.35)/(1+.55*(h-1));
+   P.push([fr,a,tau]);if(h<=5)P.push([fr*1.0007,a*.65,tau*.9])}
+  for(const[fr,a,tau]of P){const w=2*Math.PI*fr/sr,cc=2*Math.cos(w),g=Math.exp(-1/(tau*sr));let y1=-Math.sin(w),y2=Math.sin(-2*w),e=a;
+   for(let i=0;i<n;i++){const y=cc*y1-y2;y2=y1;y1=y;d[i]+=y*e;e*=g}}
+  for(let i=0;i<n;i++){const t=i/sr;d[i]*=Math.min(1,t/.004);if(t<.03)d[i]+=(Math.random()*2-1)*.05*Math.exp(-t/.006)}}   // aanslag + hamergeluid
+ let mx=0;for(let i=0;i<n;i++)mx=Math.max(mx,Math.abs(d[i]));const k=.8/(mx||1);for(let i=0;i<n;i++)d[i]*=k;
+ return BUF[key]=b}
+const shift=m=>INS=='gitaar'&&m<40?m+12:m;
+const warm=a=>{actx();a.flat().forEach(m=>noteBuf(shift(m),INS))};
+function play(ns,t0=0,d=1.1){actx();const ins=INS,bs=ns.map(m=>noteBuf(shift(m),ins));
+ ns.forEach((m,i)=>{const s=AC.createBufferSource(),g=AC.createGain(),t=AC.currentTime+.03+t0+(ins=='gitaar'?i*.032:Math.random()*.012),v=(ins=='gitaar'?.5:.42)*(m<52?1:.85),e=t+d;
+  s.buffer=bs[i];g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,e);g.gain.linearRampToValueAtTime(0,e+(ins=='gitaar'?.5:.35));s.connect(g);g.connect(MS);g.connect(REV);s.start(t);s.stop(e+.9)})}
 /* ===== DATA ===== */
 // [titel, categorie, toonsoort, akkoorden per maat gescheiden door |]  (vereenvoudigde, veelgespeelde versies: voeg hier eigen nummers toe)
 const SONGS=[
@@ -97,10 +121,33 @@ const SONGS=[
 ['2-5-1 naar de 4','oefening','C','Gm7|C7|Fmaj7|Fmaj7']];
 const PQ=[[0,'maj'],[2,'-'],[4,'-'],[5,'maj'],[7,'D'],[9,'-'],[11,'-b5'],[4,'D'],[9,'D'],[2,'D'],[0,'D'],[11,'D'],[5,'D'],[5,'-'],[10,'D'],[6,'-b5'],[7,'-']];
 const LV=[7,12,17],PAL=['1','2-','3-','4','5D','6-','7-b5','3D','6D','2D','1D','7D','4D','4-','b7D','#4-b5','5-','b7','b6','b3'];
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let ST={n:0,o:0,by:{}};try{ST=JSON.parse(localStorage.getItem('tmt'))||ST}catch(e){}
-const stat=(f,ok)=>{ST.n++;ST.o+=ok;const s=ST.by[f]=ST.by[f]||[0,0];s[0]++;s[1]+=ok;try{localStorage.setItem('tmt',JSON.stringify(ST))}catch(e){}};
+const save=()=>{try{localStorage.setItem('tmt',JSON.stringify(ST))}catch(e){}};
+if(!ST.last){ST.last=iso(new Date());save()}
+const daysSince=()=>Math.max(0,Math.round((new Date(iso(new Date())+'T00:00')-new Date(ST.last+'T00:00'))/864e5));
+const stat=(f,ok)=>{const ds=daysSince(),td=iso(new Date());if(ds>=7)S.rev=1;if(ST.last!=td){ST.streak=ds==1?(ST.streak||0)+1:1;ST.last=td}ST.n++;ST.o+=ok;const s=ST.by[f]=ST.by[f]||[0,0];s[0]++;s[1]+=ok;try{localStorage.setItem('tmt',JSON.stringify(ST))}catch(e){}};
 const rnd=a=>a[Math.floor(Math.random()*a.length)],shuf=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
 const kopt=(sel)=>NC.map((n,i)=>`<option value="${i}"${i==sel?' selected':''}>${n}</option>`).join('');
+/* ===== PLANTJE: 0 = blij ... 7 dagen niet geoefend = verdord ===== */
+const MSG=['Ik voel me geweldig! Bedankt voor het oefenen 🎵','Lekker bezig! Tot morgen?','Hmm, ik mis de muziek een beetje…','Ik word wat slap… oefen je vandaag?','Ik heb dorst naar akkoorden…','Mijn blaadjes hangen al…','Laatste kans! Eén oefenronde en ik ben gered…','Je plantje is verdord 💀 Oefen om hem weer tot leven te wekken.'];
+function plant(t){const k=t/7,L=(a,b)=>Math.round(a+(b-a)*k),lc=`rgb(${L(34,140)},${L(170,100)},${L(80,50)})`,lc2=`rgb(${L(22,105)},${L(125,74)},${L(60,36)})`,A=35-95*k,lean=k*k*75,tx=80+lean*.35,D='#3b2418';
+ const leaf=sx=>`<g transform="translate(80,80) scale(${sx},1) rotate(${A})"><ellipse cx="-27" cy="0" rx="28" ry="12" fill="${lc}" stroke="${lc2}" stroke-width="2"/><path d="M-4 0L-50 0" stroke="${lc2}" stroke-width="1.5"/></g>`;
+ const eye=x=>t>=7?`<path d="M${x-5} 127l10 10M${x+5} 127l-10 10" stroke="${D}" stroke-width="2.5" stroke-linecap="round"/>`:`<circle cx="${x}" cy="132" r="${t<2?5:t<4?4.2:3.6}" fill="${D}"/>${t<4?`<circle cx="${x+1.5}" cy="130.5" r="1.4" fill="#fff"/>`:''}`;
+ const mouth=['M66 139Q80 157 94 139Z','M66 141Q80 153 94 141','M68 144Q80 149 92 144','M68 146H92','M68 149Q80 142 92 149','M66 151Q80 140 94 151','M66 151Q73 143 80 151Q87 143 94 151','M68 147H92'][t];
+ return`<svg viewBox="0 0 160 170" width="84" height="90" role="img" aria-label="Plantje, stemming ${t} van 7">
+<path d="M80 108Q${80+lean*.2} 84 ${tx} 60" stroke="${lc2}" stroke-width="5" fill="none" stroke-linecap="round"/>${leaf(1)}${leaf(-1)}
+<g transform="translate(${tx},60) rotate(${lean})"><ellipse cx="0" cy="-17" rx="11" ry="20" fill="${lc}" stroke="${lc2}" stroke-width="2"/></g>
+${t>=6?`<ellipse cx="128" cy="164" rx="12" ry="5" fill="${lc2}" transform="rotate(-12 128 164)"/>`:''}
+<path d="M44 108H116L108 160Q80 167 52 160Z" fill="#c8693a"/><rect x="40" y="100" width="80" height="14" rx="5" fill="#b85a2e"/>
+${t<=1?'<circle cx="55" cy="142" r="6" fill="#f9a8b8" opacity=".6"/><circle cx="105" cy="142" r="6" fill="#f9a8b8" opacity=".6"/>':''}
+${eye(65)}${eye(95)}${t>=4&&t<7?`<path d="M58 125L71 120M89 120L102 125" stroke="${D}" stroke-width="2.2" stroke-linecap="round"/>`:''}
+${t==6?'<path d="M65 139q-4 7 0 9q4-2 0-9z" fill="#60a5fa"/><path d="M95 139q-4 7 0 9q4-2 0-9z" fill="#60a5fa"/>':''}
+<path d="${mouth}" fill="${t==0?'#7a2d1a':'none'}" stroke="${D}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+function pHdr(){const d=daysSince(),t=S.pv!=null?S.pv:Math.min(7,d),when=d==0?'vandaag geoefend':d==1?'gisteren geoefend':d+' dagen niet geoefend';
+ return`<div class="card" style="display:flex;gap:10px;align-items:center;padding:8px"><div style="flex:none">${plant(t)}</div><div style="flex:1"><b>${S.rev?'Je hebt me gered! 🌱':MSG[t]}</b><div class="mu">${when}${(ST.streak||0)>1&&d==0?' · 🔥 '+ST.streak+' dagen op rij':''}</div>
+<div style="height:6px;border-radius:3px;background:var(--bd);margin-top:6px"><div style="height:6px;border-radius:3px;width:${100-t/7*100}%;background:${t>4?'var(--no)':'var(--ok)'}"></div></div><div class="mu" style="font-size:12px">${t<7?(7-t)+' dagen tot verdorren':'verdord'}</div></div></div>`}
+const insBar=()=>`<div class="row" style="justify-content:flex-end;align-items:center;margin:0"><span class="mu">Klank</span><select data-c="ins"><option value="piano"${INS=='piano'?' selected':''}>🎹 Piano</option><option value="gitaar"${INS=='gitaar'?' selected':''}>🎸 Gitaar</option></select></div>`;
 /* ===== STATE ===== */
 const S={tab:'learn',lf:7,lk:0,mode:'m1',lvl:1,q:null,done:0,ok:0,sel:new Set(),sc:[0,0],si:0,A:null,ck:0,cs:'Dm7 G7 | Cmaj7 A7 | Dm7 G7 | Cmaj7',PL:null,cust:null,gm:'g1',G:null,gd:0,nm:'',code:'',dr:null,dl:{s:0,k:0},link:''};
 function nextQ(){const k=Math.floor(Math.random()*12),pl=PQ.slice(0,LV[S.lvl-1]),[r,q]=rnd(pl),sym=nm(k,k+r)+SUF[q];
@@ -115,9 +162,9 @@ function nextG(){const k=Math.floor(Math.random()*12),pl=PQ.slice(0,LV[S.lvl-1])
  if(S.gm=='g2'){const[r,q]=rnd(pl);S.G={k,r,q}}
  if(S.gm=='g3')S.G={k,seq:[0,1,2,3].map(()=>rnd(pl)),ans:[],sel:0};
  S.gd=0}
-function gplay(only){const G=S.G;if(!G)return;const t=only?0:3.9;if(!only)cad(G.k);
- if(S.gm=='g1')play([60+(G.k+G.r)%12],t,1.6);if(S.gm=='g2')play(midi(G.k,G.r,G.q),t,1.6);
- if(S.gm=='g3')G.seq.forEach(([r,q],i)=>play(midi(G.k,r,q),t+i*1.2,1.1))}
+function gplay(only){const G=S.G;if(!G)return;const t=only?0:3.9,qn=S.gm=='g1'?[[60+(G.k+G.r)%12]]:S.gm=='g2'?[midi(G.k,G.r,G.q)]:G.seq.map(([r,q])=>midi(G.k,r,q));
+ warm(qn.concat([[0,'maj'],[5,'maj'],[7,'D']].map(([r,q])=>midi(G.k,r,q))));if(!only)cad(G.k);
+ if(S.gm=='g1')play(qn[0],t,1.6);if(S.gm=='g2')play(qn[0],t,1.6);if(S.gm=='g3')qn.forEach((c,i)=>play(c,t+i*1.2,1.1))}
 /* ===== VIEWS ===== */
 const pal=(lv,a)=>`<div class="g">${PAL.slice(0,lv).map(l=>`<button data-a="${a}" data-v="${l}">${l}</button>`).join('')}</div>`;
 const chip=(c)=>`<span style="display:inline-block;text-align:center;margin:2px 6px 2px 0"><span class="mu">${c.d||''}</span><br><b>${c.f}</b></span>`;
@@ -173,7 +220,7 @@ ${D?`<table><tr><th>Leerling</th><th>Antw.</th><th>% goed</th></tr>${D.rows.map(
 ${S.link?`<textarea readonly rows="2">${S.link}</textarea><div class="row"><button data-a="copy" data-v="link">Kopieer</button></div><p class="mu">Leerlingen openen direct dit nummer in deze toonsoort in het Analyse-lab.</p>`:''}</div>
 <p class="mu">Gebaseerd op de methode van David Reed, <i>Improvise for Real</i> (ImproviseForReal.com). Onafhankelijke oefen-app, niet onderdeel van het boek. Voortgang blijft lokaal op dit toestel.</p>`}};
 /* ===== ACTIES ===== */
-const act={tab(v){S.tab=v;go()},lf(v){S.lf=+v;go()},lk(v){S.lk=+v;go()},pc(v){const[a,b,c]=v.split(',');play(midi(+a,+b,c))},
+const act={tab(v){S.tab=v;S.rev=0;go()},lf(v){S.lf=+v;go()},lk(v){S.lk=+v;go()},pc(v){const[a,b,c]=v.split(',');play(midi(+a,+b,c))},
  mode(v){S.mode=v;nextQ();go()},lvl(v){S.lvl=+v;nextQ();nextG();go()},nx(){nextQ();go()},
  ans(v){if(S.done)return;const q=S.q,f=lab(q.r,q.q),ok=S.mode=='m1'?v==f:v==q.sym;S.done=1;S.ok=ok;S.sc[0]+=ok;S.sc[1]++;stat(f,ok?1:0);go()},
  tg(v){if(S.done)return;v=+v;S.sel.has(v)?S.sel.delete(v):S.sel.add(v);go()},
@@ -183,7 +230,7 @@ const act={tab(v){S.tab=v;go()},lf(v){S.lf=+v;go()},lk(v){S.lk=+v;go()},pc(v){co
  chk(){const A=S.A;A.it.forEach((c,i)=>stat(c.f,A.ans[i]==c.f?1:0));S.ck=1;go()},rev(){const A=S.A;A.ans=A.it.map(c=>c.f);S.ck=1;go()},
  cks(v){S.ckey=+v},
  cust(){S.cs=document.getElementById('cs').value;const k=S.ckey||0,it=[];S.cs.split('|').forEach((b,bi)=>b.trim().split(/\s+/).filter(Boolean).forEach(t=>{const c=parse(t,k);if(c)it.push({...c,bar:bi+1,d:t})}));S.cust={k,it};go()},
- pp(){const{k,it}=S.PL;it.forEach((c,i)=>play(midi(k,c.r,c.q),i*1.2,1.1))},gmode(v){S.gm=v;nextG();go();gplay()},gnx(){nextG();go();gplay()},gp(){gplay()},gp1(){gplay(1)},
+ pp(){const{k,it}=S.PL;warm(it.map(c=>midi(k,c.r,c.q)));it.forEach((c,i)=>play(midi(k,c.r,c.q),i*1.2,1.1))},gmode(v){S.gm=v;nextG();go();gplay()},gnx(){nextG();go();gplay()},gp(){gplay()},gp1(){gplay(1)},
  gans(v){if(S.gd)return;const G=S.G;let f,ok;if(S.gm=='g1'){ok=+v==G.r;f='noot '+RL[G.r]}else{f=lab(G.r,G.q);ok=v==f}S.gd=1;S.ok=ok;S.sc[0]+=ok;S.sc[1]++;stat(f,ok?1:0);go()},
  gpick(v){S.G.sel=+v;go()},gset(v){const G=S.G;if(S.gd)return;G.ans[G.sel]=v;if(G.sel<3)G.sel++;go()},
  gchk(){const G=S.G;let n=0;G.seq.forEach(([r,q],i)=>{const ok=G.ans[i]==lab(r,q);n+=ok;stat(lab(r,q),ok?1:0)});S.gd=1;S.ok=n==4;go()},
@@ -192,14 +239,14 @@ const act={tab(v){S.tab=v;go()},lf(v){S.lf=+v;go()},lk(v){S.lk=+v;go()},pc(v){co
  dproc(){const rows=[],by={};document.getElementById('dc').value.split(/\s+/).forEach(l=>{if(l.indexOf('TMT1:')!=0)return;try{const d=JSON.parse(decodeURIComponent(escape(atob(l.slice(5)))));rows.push(d);Object.entries(d.by||{}).forEach(([f,x])=>{const t=by[f]=by[f]||[0,0];t[0]+=x[0];t[1]+=x[1]})}catch(e){}});
   S.dr={rows,weak:Object.entries(by).filter(e=>e[1][0]>=3).sort((a,b)=>a[1][1]/a[1][0]-b[1][1]/b[1][0]).slice(0,8)};go()},
  dls(v){S.dl.s=+v},dlk(v){S.dl.k=+v},dlink(){S.link=location.href.split('#')[0]+'#s='+S.dl.s+'&k='+S.dl.k;go()},
- rs(){ST={n:0,o:0,by:{}};try{localStorage.removeItem('tmt')}catch(e){}go()}};
+ rs(){ST={n:0,o:0,by:{},last:iso(new Date()),streak:0};save();go()},
+ ins(v){INS=v;try{localStorage.setItem('tmtins',v)}catch(e){}play(midi(0,0,'maj'),0,1.4);go()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](b.dataset.v)});
 document.addEventListener('change',e=>{const b=e.target.closest('[data-c]');if(b){if(b.dataset.c=='cks')S.cs=document.getElementById('cs').value;act[b.dataset.c](b.value)}});
-function go(){const y=scrollY;document.getElementById('v').innerHTML=V[S.tab]();document.getElementById('nv').innerHTML=[['learn','📖 Leer'],['prac','🎯 Oefen'],['hear','👂 Gehoor'],['ana','🎼 Analyse'],['prog','📈 Score']].map(([t,l])=>`<button data-a="tab" data-v="${t}" class="${S.tab==t?'on':''}">${l}</button>`).join('');scrollTo(0,S.tab==S._t?y:0);S._t=S.tab}
+function go(){const y=scrollY;document.getElementById('v').innerHTML=pHdr()+insBar()+V[S.tab]();document.getElementById('nv').innerHTML=[['learn','📖 Leer'],['prac','🎯 Oefen'],['hear','👂 Gehoor'],['ana','🎼 Analyse'],['prog','📈 Score']].map(([t,l])=>`<button data-a="tab" data-v="${t}" class="${S.tab==t?'on':''}">${l}</button>`).join('');scrollTo(0,S.tab==S._t?y:0);S._t=S.tab}
 const H=new URLSearchParams(location.hash.slice(1));if(H.has('s')&&SONGS[+H.get('s')]){S.si=+H.get('s');loadSong(S.si,H.has('k')?+H.get('k'):undefined);S.tab='ana'}
+if(H.has('plant'))S.pv=Math.min(7,Math.max(0,+H.get('plant')));
 go();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(/Teams/i.test(navigator.userAgent)||window.parent!==window){const s=document.createElement('script');s.src='https://res.cdn.office.net/teams-js/2.22.0/js/MicrosoftTeams.min.js';s.onload=()=>{try{microsoftTeams.app.initialize().then(()=>microsoftTeams.app.notifySuccess())}catch(e){}};document.head.appendChild(s)}
-</script>
-<script src="ireal-import.js"></script>
-</body></html>
+</script></body></html>
